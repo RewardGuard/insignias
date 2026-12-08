@@ -171,7 +171,10 @@ def entender(correo: dict, yo: str):
                and not c.lower().startswith(("no-reply", "noreply", "soporte", "support", "hola@"))]
     donante = correos[0] if correos else None
 
-    if not (nombre and nivel and monto):
+    if not monto:
+        # Sin una cantidad de dinero no es un aviso de aporte (bienvenidas, tips, avisos de cuenta)
+        return "no_es_aporte"
+    if not (nombre and nivel):
         return None
     return nombre, nivel, monto, donante
 
