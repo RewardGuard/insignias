@@ -28,3 +28,18 @@ Se crea `emitidas/<id>.png` con la insignia y su QR. Mándale esa imagen y el li
 ## Anular una insignia
 
 `python emitir.py revocar <id>` y sube `revocadas.json`. La página la marcará como revocada.
+
+## Automático (GitHub Actions)
+
+`.github/workflows/insignias.yml` corre cada 30 minutos: lee los avisos de aportes de Vaki en Gmail,
+firma la insignia y se la manda por correo a quien donó (o a ti para reenviar, si Vaki no trae su correo).
+Si un aviso no se entiende, te llega un correo para emitirla a mano desde **Actions → Insignias → Run workflow**.
+
+Configuración, una sola vez, en tu Mac desde esta carpeta:
+
+```
+python3 scripts/configurar_secretos.py
+```
+
+Guarda en el repo los secretos `BADGE_PRIVATE_KEY` y `GMAIL_*` sin mostrarlos. Los registros de Actions
+son públicos, por eso el script nunca imprime nombres ni correos.

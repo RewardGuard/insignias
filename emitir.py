@@ -88,9 +88,19 @@ def init(_args):
     print("  llave_publica.txt  -> esta sí se publica junto con verificar.html.")
 
 
-def firmar(datos: dict) -> str:
+def leer_semilla() -> bytes:
+    # En GitHub Actions la llave llega por el secreto BADGE_PRIVATE_KEY; en tu compu, por el archivo.
+    env = os.environ.get("BADGE_PRIVATE_KEY", "").strip()
+    if env:
+        return b64u_dec(env)
+    if not os.path.exists(PRIVADA):
+        sys.exit("Primero corre: python emitir.py init")
     with open(PRIVADA, encoding="utf-8") as f:
-        semilla = b64u_dec(f.read().strip())
+        return b64u_dec(f.read().strip())
+
+
+def firmar(datos: dict) -> str:
+    semilla = leer_semilla()
     cuerpo = json.dumps(datos, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode()
     firma = ed25519_puro.firmar(semilla, cuerpo)
     with open(PUBLICA, encoding="utf-8") as f:
@@ -141,26 +151,25 @@ def dibujar(nivel: str, datos: dict, url: str, salida: str):
     im.save(salida)
 
 
-def emitir(args):
-    if not os.path.exists(PRIVADA):
-        sys.exit("Primero corre: python emitir.py init")
+def crear(nombre: str, nivel: str, monto=None, fecha=None, guardar_registro=True):
+    """Firma y dibuja una insignia. Devuelve (datos, url, ruta_png)."""
     cfg = cargar_config()
-    nivel = args.nivel.lower()
+    nivel = nivel.lower()
     if nivel not in NIVELES:
-        sys.exit(f"Nivel desconocido. Usa uno de: {', '.join(NIVELES)}")
+        raise ValueError(f"Nivel desconocido. Usa uno de: {', '.join(NIVELES)}")
     texto, tipo, monto_def = NIVELES[nivel]
-    monto = args.monto if args.monto is not None else monto_def
-    if monto is None or monto <= 0:
-        sys.exit("Para un aporte único indica el monto: --monto 350")
+    monto = monto if monto not in (None, "", 0) else monto_def
+    if monto is None or int(monto) <= 0:
+        raise ValueError("Para un aporte único indica el monto")
     datos = {
         "v": 1,
         "id": secrets.token_hex(4),
-        "nombre": args.nombre.strip(),
+        "nombre": nombre.strip(),
         "nivel": texto,
         "tipo": tipo,
         "monto": int(monto),
         "moneda": "MXN",
-        "fecha": args.fecha or dt.date.today().isoformat(),
+        "fecha": fecha or dt.date.today().isoformat(),
         "proyecto": cfg["proyecto"],
         "emisor": cfg["emisor"],
     }
@@ -169,8 +178,17 @@ def emitir(args):
     os.makedirs(EMITIDAS, exist_ok=True)
     salida = os.path.join(EMITIDAS, f"{datos['id']}.png")
     dibujar(nivel, datos, url, salida)
-    with open(os.path.join(EMITIDAS, "registro.jsonl"), "a", encoding="utf-8") as f:
-        f.write(json.dumps({**datos, "url": url}, ensure_ascii=False) + "\n")
+    if guardar_registro:
+        with open(os.path.join(EMITIDAS, "registro.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps({**datos, "url": url}, ensure_ascii=False) + "\n")
+    return datos, url, salida
+
+
+def emitir(args):
+    try:
+        _, url, salida = crear(args.nombre, args.nivel, args.monto, args.fecha)
+    except ValueError as e:
+        sys.exit(str(e))
     print(f"Insignia: {salida}")
     print(f"Link para verificar: {url}")
 

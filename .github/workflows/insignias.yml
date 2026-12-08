@@ -1,0 +1,68 @@
+name: Insignias
+
+# Cada 30 minutos revisa si llegó un aporte nuevo en Vaki y manda la insignia.
+# También se puede correr a mano desde Actions → Insignias → Run workflow.
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+    inputs:
+      nombre:
+        description: "Nombre de quien donó (vacío = revisar Gmail)"
+        required: false
+        type: string
+      nivel:
+        description: "Nivel"
+        required: false
+        type: choice
+        options: [impulsor, bronce, plata, oro, platino]
+        default: impulsor
+      monto:
+        description: "Monto en MXN (solo para impulsor; los mensuales ya tienen su monto)"
+        required: false
+        type: string
+      correo:
+        description: "Correo de quien donó (vacío = te la manda a ti para reenviar)"
+        required: false
+        type: string
+
+concurrency:
+  group: insignias
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  emitir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Ocultar datos personales en los registros
+        env:
+          IN_NOMBRE: ${{ inputs.nombre }}
+          IN_CORREO: ${{ inputs.correo }}
+        run: |
+          [ -n "$IN_NOMBRE" ] && echo "::add-mask::$IN_NOMBRE" || true
+          [ -n "$IN_CORREO" ] && echo "::add-mask::$IN_CORREO" || true
+
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias
+        run: pip install -q requests "qrcode[pil]" pillow
+
+      - name: Emitir y enviar
+        env:
+          BADGE_PRIVATE_KEY: ${{ secrets.BADGE_PRIVATE_KEY }}
+          GMAIL_CLIENT_ID: ${{ secrets.GMAIL_CLIENT_ID }}
+          GMAIL_CLIENT_SECRET: ${{ secrets.GMAIL_CLIENT_SECRET }}
+          GMAIL_REFRESH_TOKEN: ${{ secrets.GMAIL_REFRESH_TOKEN }}
+          IN_NOMBRE: ${{ inputs.nombre }}
+          IN_NIVEL: ${{ inputs.nivel }}
+          IN_MONTO: ${{ inputs.monto }}
+          IN_CORREO: ${{ inputs.correo }}
+        run: python automatico.py
