@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verificar insignia · Robot que escribe con tu letra</title>
+<style>
+  :root { --ok:#2e7d32; --bad:#c62828; --ink:#1b1b1b; --muted:#666; --bg:#f6f6f3; }
+  * { box-sizing:border-box }
+  body { margin:0; font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--ink) }
+  main { max-width:640px; margin:48px auto; padding:0 20px }
+  h1 { font-size:24px; margin:0 0 4px }
+  .sub { color:var(--muted); margin:0 0 28px }
+  .card { background:#fff; border-radius:14px; padding:28px; box-shadow:0 1px 3px #0001,0 8px 24px #0000000d }
+  .estado { font-size:28px; font-weight:700; margin:0 0 16px }
+  .ok { color:var(--ok) } .bad { color:var(--bad) }
+  img.badge { width:180px; height:180px; float:right; margin:0 0 12px 16px }
+  dl { display:grid; grid-template-columns:auto 1fr; gap:6px 16px; margin:0 }
+  dt { color:var(--muted) } dd { margin:0; font-weight:600 }
+  textarea { width:100%; min-height:90px; font:13px ui-monospace,Menlo,monospace; padding:10px; border-radius:8px; border:1px solid #ccc }
+  button { margin-top:10px; padding:10px 18px; border:0; border-radius:8px; background:#8bc34a; color:#fff; font-weight:700; cursor:pointer }
+  .nota { color:var(--muted); font-size:13px; margin-top:24px }
+  a { color:#3b7d1e }
+</style>
+</head>
+<body>
+<main>
+  <h1>Verificar insignia</h1>
+  <p class="sub">Robot que escribe con tu letra · insignias firmadas digitalmente</p>
+  <div class="card" id="resultado">
+    <p class="estado">Comprobando…</p>
+  </div>
+  <div class="card" style="margin-top:20px">
+    <label for="token"><b>¿Tienes el código de una insignia?</b> Pégalo aquí:</label>
+    <textarea id="token" placeholder="eyJ…"></textarea>
+    <button id="btn">Verificar</button>
+  </div>
+  <p class="nota">Cada insignia lleva una firma Ed25519 hecha con la llave privada del proyecto.
+    Esta página la comprueba con la <a href="llave_publica.txt">llave pública</a>. Si alguien cambia el nombre, el nivel o el monto,
+    la firma deja de coincidir. Nada de lo que pegues aquí se envía a ningún servidor.</p>
+</main>
+<script>
+const IMG = { Bronce:"insignias/insignia_bronce.png", Plata:"insignias/insignia_plata.png", Oro:"insignias/insignia_oro.png",
+              Platino:"insignias/insignia_platino.png", Impulsor:"insignias/insignia_aporte_unico.png" };
+
+function b64uToBytes(s) {
+  s = s.replace(/-/g, "+").replace(/_/g, "/");
+  while (s.length % 4) s += "=";
+  const bin = atob(s); const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+function esc(t) { const d = document.createElement("div"); d.textContent = String(t); return d.innerHTML; }
+
+async function verificarFirma(pub, firma, cuerpo) {
+  try {
+    const key = await crypto.subtle.importKey("raw", pub, { name: "Ed25519" }, false, ["verify"]);
+    return await crypto.subtle.verify({ name: "Ed25519" }, key, firma, cuerpo);
+  } catch (e) {
+    // Navegadores sin Ed25519 en WebCrypto: usa tweetnacl
+    if (!window.nacl) {
+      await new Promise((ok, mal) => {
+        const s = document.createElement("script");
+        s.src = "https://cdnjs.cloudflare.com/ajax/libs/tweetnacl/1.0.3/nacl-fast.min.js";
+        s.onload = ok; s.onerror = mal; document.head.appendChild(s);
+      });
+    }
+    return window.nacl.sign.detached.verify(cuerpo, firma, pub);
+  }
+}
+
+function pinta(html) { document.getElementById("resultado").innerHTML = html; }
+
+async function verificar(token) {
+  token = (token || "").trim().replace(/^.*#/, "");
+  if (!token) { pinta('<p class="estado">Escanea el QR de una insignia o pega su código.</p>'); return; }
+  try {
+    const [c, f] = token.split(".");
+    if (!c || !f) throw new Error("formato");
+    const cuerpo = b64uToBytes(c), firma = b64uToBytes(f);
+    const pubTxt = (await (await fetch("llave_publica.txt", { cache: "no-store" })).text()).trim();
+    const ok = await verificarFirma(b64uToBytes(pubTxt), firma, cuerpo);
+    if (!ok) throw new Error("firma");
+    const d = JSON.parse(new TextDecoder().decode(cuerpo));
+    let revocadas = [];
+    try { revocadas = await (await fetch("revocadas.json", { cache: "no-store" })).json(); } catch (_) {}
+    if (revocadas.includes(d.id)) {
+      pinta(`<p class="estado bad">✗ Insignia revocada</p><p>La insignia ${esc(d.id)} fue emitida pero el proyecto la anuló.</p>`);
+      return;
+    }
+    const monto = `$${Number(d.monto).toLocaleString("es-MX")} ${esc(d.moneda)}` + (d.tipo === "mensual" ? " al mes" : " (aporte único)");
+    pinta(`<img class="badge" src="${IMG[d.nivel] || ""}" alt="">
+      <p class="estado ok">✓ Insignia válida</p>
+      <dl>
+        <dt>Otorgada a</dt><dd>${esc(d.nombre)}</dd>
+        <dt>Nivel</dt><dd>${esc(d.nivel)}</dd>
+        <dt>Aporte</dt><dd>${monto}</dd>
+        <dt>Fecha</dt><dd>${esc(d.fecha)}</dd>
+        <dt>Proyecto</dt><dd>${esc(d.proyecto)}</dd>
+        <dt>Emisor</dt><dd>${esc(d.emisor)}</dd>
+        <dt>ID</dt><dd>${esc(d.id)}</dd>
+      </dl>`);
+  } catch (e) {
+    pinta('<p class="estado bad">✗ Insignia falsa o dañada</p><p>La firma no coincide con la llave del proyecto. Esta insignia no fue emitida por nosotros o fue modificada.</p>');
+  }
+}
+
+document.getElementById("btn").onclick = () => verificar(document.getElementById("token").value);
+window.addEventListener("hashchange", () => verificar(location.hash.slice(1)));
+verificar(location.hash.slice(1));
+</script>
+</body>
+</html>
