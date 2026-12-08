@@ -236,6 +236,11 @@ def automatico(g: Gmail, yo: str):
 
 
 def main():
+    faltan = [k for k in ("BADGE_PRIVATE_KEY", "GMAIL_CLIENT_ID", "GMAIL_CLIENT_SECRET", "GMAIL_REFRESH_TOKEN")
+              if not os.environ.get(k)]
+    if faltan:
+        print("Todavía no están los secretos: " + ", ".join(faltan) + ". Corre scripts/configurar_secretos.py.")
+        return
     g = Gmail()
     yo = g.yo()
     if os.environ.get("IN_NOMBRE"):
