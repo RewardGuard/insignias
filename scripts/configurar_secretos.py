@@ -73,7 +73,7 @@ def oauth(cliente: dict) -> str:
     t = threading.Thread(target=srv.handle_request)
     t.start()
     print("\nSe va a abrir tu navegador. Entra con la cuenta de Gmail que recibe los avisos de Vaki")
-    print("(giovan.ruiz.000@gmail.com) y acepta. Si sale 'Google no verificó esta app': Avanzado → Ir a ...")
+    print("(la cuenta de Gmail que envía las insignias) y acepta. Si sale 'Google no verificó esta app': Avanzado → Ir a ...")
     print(f"Si no se abre, copia este link:\n{url}\n")
     webbrowser.open(url)
     t.join()

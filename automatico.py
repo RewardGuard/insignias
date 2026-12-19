@@ -188,7 +188,7 @@ Lleva una firma digital, así que nadie la puede falsificar. Puedes comprobar qu
 
 Cada avance del robot lo voy a contar en la Vaki: https://vaki.co/vaki/robot-que-escribe-con-tu-letra
 
-Gio
+El equipo del robot
 """
 
 
